@@ -1,7 +1,9 @@
+import hashlib
 import json
 import sys
 import tempfile
 import unittest
+from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -24,6 +26,16 @@ def entry(day, value, unit="kilograms", id_="1"):
 
 
 class GarminTest(unittest.TestCase):
+    def test_retries_garmin_server_errors(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            token_file = Path(tmp) / "token.json"
+            token_file.write_text(json.dumps({"source": hashlib.sha256(b"key").hexdigest(), "token": "t",
+                                              "obtained": datetime.now().isoformat()}))
+            retry = w.Garmin("key", token_file).session.get_adapter(w.GARMIN_API).max_retries
+        self.assertEqual(retry.total, 5)
+        self.assertIn(504, retry.status_forcelist)
+        self.assertIsNone(retry.allowed_methods)  # the token request is a POST
+
     def test_latest_weigh_in_of_each_day_without_the_ones_from_myfitnesspal(self):
         self.assertEqual(w.daily_weights(GARMIN_PAYLOAD), {"2026-01-02": 79.9})
 

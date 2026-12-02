@@ -30,6 +30,8 @@ from email.message import EmailMessage
 from pathlib import Path
 
 import requests
+from requests.adapters import HTTPAdapter
+from urllib3.util import Retry
 
 ROOT = Path(__file__).resolve().parent
 SESSION_FILE = ROOT / ".mfp-session.json"
@@ -38,6 +40,9 @@ TOKEN_FILE = ROOT / ".garmin-token.json"
 GARMIN_API = "https://personal.connectapi.garmin.com"
 GARMIN_TOKEN_PATH = "/personalapitoken-service/personal-api/personal-api-key/token"
 GARMIN_TOKEN_LIFETIME = timedelta(hours=23)  # Garmin's bearer tokens last 24 h
+# Garmin sometimes answers 5xx for a while: retry after 15 s, 30 s, 1 min, 2 min and 4 min (~8 min in all)
+GARMIN_RETRY = Retry(total=5, backoff_factor=15, status_forcelist=(500, 502, 503, 504),
+                     allowed_methods=None, raise_on_status=False, respect_retry_after_header=True)
 
 MFP = "https://www.myfitnesspal.com"
 MFP_SESSION_COOKIE = "__Secure-next-auth.session-token"
@@ -72,6 +77,7 @@ class Garmin:
         self.api_key = api_key
         self.token_file = token_file
         self.session = requests.Session()
+        self.session.mount("https://", HTTPAdapter(max_retries=GARMIN_RETRY))
         token = self._saved_token()
         self.cached = token is not None
         self.session.headers["Authorization"] = f"Bearer {token or self._new_token()}"
